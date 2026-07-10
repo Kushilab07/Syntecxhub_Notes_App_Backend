@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Notes API Tester</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            font-family: 'Press Start 2P', monospace;
+            background-color: #1e1e1e;
+            color: #FFFFFF;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .mc-container {
+            background-color: #555555;
+            border: 6px solid #000000;
+            box-shadow: inset 6px 6px 0px #8B8B8B, inset -6px -6px 0px #373737;
+            padding: 30px;
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+        }
+
+        h2 { color: #FFAA00; text-shadow: 3px 3px 0px #000000; margin-top: 0; font-size: 20px; line-height: 1.4; }
+        
+        input, textarea {
+            font-family: 'Press Start 2P', monospace; background-color: #1e1e1e; color: #FFFFFF;
+            border: 4px solid #000000; padding: 15px; margin: 10px 0; width: 100%; font-size: 10px;
+            box-sizing: border-box; text-shadow: 1px 1px 0px #000000;
+        }
+
+        input:focus, textarea:focus { outline: none; border-color: #FFAA00; }
+
+        .mc-btn {
+            font-family: 'Press Start 2P', monospace; background-color: #777777; color: #FFFFFF;
+            font-size: 12px; padding: 15px 10px; border: 4px solid #000000; border-bottom: 8px solid #000000;
+            box-shadow: inset 4px 4px 0px rgba(255, 255, 255, 0.3), inset -4px -4px 0px rgba(0, 0, 0, 0.2);
+            text-shadow: 2px 2px 0px #000000; cursor: pointer; width: 100%; margin-bottom: 10px;
+        }
+        .mc-btn:active { transform: translateY(4px); border-bottom: 4px solid #000000; }
+        
+        .button-row { display: flex; gap: 15px; margin-top: 15px; }
+        
+        .danger-btn { background-color: #AA0000; font-size: 8px; padding: 8px; width: auto; float: right; margin-top: -10px; }
+
+        .status-text { font-size: 10px; margin: 15px 0; height: 12px; }
+        .success { color: #55FF55; text-shadow: 2px 2px 0px #000000; }
+        .warning { color: #FF5555; text-shadow: 2px 2px 0px #000000; }
+
+        .note-card {
+            background-color: #373737; border: 4px solid #000000; padding: 15px; margin-top: 15px; text-align: left;
+            box-shadow: inset 4px 4px 0px #555555;
+        }
+        .note-card h4 { color: #55FF55; margin: 0 0 10px 0; font-size: 12px; text-shadow: 1px 1px 0px #000000; }
+        .note-card p { font-size: 9px; line-height: 1.6; margin: 0 0 15px 0; }
+        .owner-tag { font-size: 8px; color: #AAAAAA; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="authPanel" class="mc-container">
+        <h2>Server Login</h2>
+        <input id="email" type="text" placeholder="Email Address">
+        <input id="password" type="password" placeholder="Password">
+        
+        <div class="button-row">
+            <button class="mc-btn" onclick="signup()">Sign Up</button>
+            <button class="mc-btn" onclick="login()">Log In</button>
+        </div>
+        <div id="authMessage" class="status-text"></div>
+    </div>
+
+    <div id="notesPanel" class="mc-container hidden">
+        <h2>Notes Inventory</h2>
+        
+        <div style="background-color: #2c2c2c; padding: 15px; border: 4px solid #000000; margin-bottom: 20px;">
+            <input id="noteTitle" placeholder="Title">
+            <textarea id="noteContent" placeholder="Description..." rows="3"></textarea>
+            <button class="mc-btn" onclick="createNote()" style="background-color: #00AA00;">Craft Note</button>
+        </div>
+
+        <div id="notesList"></div>
+    </div>
+
+    <script>
+        let token = '';
+
+        function showMessage(msg, isSuccess) {
+            const el = document.getElementById('authMessage');
+            el.innerText = msg;
+            el.className = 'status-text ' + (isSuccess ? 'success' : 'warning');
+        }
+
+        async function signup() {
+            showMessage("Processing...", false);
+            const res = await fetch('http://localhost:3000/api/signup', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value })
+            });
+            const data = await res.json();
+            showMessage(res.ok ? "Account crafted! You can now log in." : data.error, res.ok);
+        }
+
+        async function login() {
+            showMessage("Authenticating...", false);
+            const res = await fetch('http://localhost:3000/api/login', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                token = data.token;
+                document.getElementById('authPanel').classList.add('hidden');
+                document.getElementById('notesPanel').classList.remove('hidden');
+                loadNotes();
+            } else {
+                showMessage(data.error, false);
+            }
+        }
+
+        async function createNote() {
+            await fetch('http://localhost:3000/api/notes', {
+                method: 'POST', 
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ title: document.getElementById('noteTitle').value, content: document.getElementById('noteContent').value })
+            });
+            document.getElementById('noteTitle').value = '';
+            document.getElementById('noteContent').value = '';
+            loadNotes();
+        }
+
+        async function loadNotes() {
+            const res = await fetch('http://localhost:3000/api/notes', { headers: { 'Authorization': `Bearer ${token}` } });
+            const notes = await res.json();
+            const list = document.getElementById('notesList');
+            list.innerHTML = '';
+            
+            notes.forEach(note => {
+                list.innerHTML += `
+                    <div class="note-card">
+                        <button class="mc-btn danger-btn" onclick="archiveNote('${note._id}')">Throw</button>
+                        <h4>${note.title}</h4>
+                        <p>${note.content}</p>
+                        <span class="owner-tag">Owner: ${note.owner.email}</span>
+                    </div>
+                `;
+            });
+        }
+
+        async function archiveNote(id) {
+            await fetch(`http://localhost:3000/api/notes/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            loadNotes();
+        }
+    </script>
+</body>
+</html>
